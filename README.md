@@ -7,14 +7,18 @@ A shop owner imports a supplier’s Excel price list on one phone. The app shows
 ## How a price reaches another phone
 
 ```mermaid
-flowchart TD
-    A["Owner selects an Excel workbook"] --> B["Android parses rows and sends batches"]
-    B --> C["PostgreSQL checks rows and prepares a preview"]
-    C --> D{"Valid and confirmed?"}
-    D -->|No| E["Keep the published catalogue unchanged"]
-    D -->|Yes| F["Commit changes and import history together"]
-    F --> G["Other phones sync changes by version"]
-    G --> H["Room updates the offline search index"]
+flowchart LR
+    A["`Android reads Excel
+and sends batches`"] --> B["`PostgreSQL checks rows
+and previews changes`"]
+    B --> C{"`Valid and
+confirmed?`"}
+    C -->|No| D["`Keep the current
+catalogue`"]
+    C -->|Yes| E["`Publish changes and
+log the import together`"]
+    E --> F["`Phones sync by version
+and reindex in Room`"]
 ```
 
 A company and its case-insensitive `variant_key` identify each variant. For example, a white switch and a black switch can share a product code. Updating the white switch from ₹100.00 to ₹115.50 keeps its UUID and image assignment. Prices use `numeric(12,2)` in INR. An unchanged import records `NO_CHANGES` and leaves the catalogue version alone.
