@@ -1,0 +1,15 @@
+{
+  "name": "voltdex-supabase",
+  "private": true,
+  "description": "Project-local pinned Supabase CLI tooling for VoltDex migration verification",
+  "scripts": {
+    "supabase": "supabase",
+    "supabase:start": "supabase start",
+    "supabase:stop": "supabase stop",
+    "supabase:lint": "supabase db lint",
+    "supabase:test": "supabase test db"
+  },
+  "devDependencies": {
+    "supabase": "2.122.1"
+  }
+}

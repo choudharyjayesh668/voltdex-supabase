@@ -1,0 +1,99 @@
+name: Supabase CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  supabase-ci:
+    name: Lint and Test Supabase Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check local CI tooling
+        run: |
+          node --version
+          docker --version
+          pwsh --version
+
+      - name: Install pinned project-local Supabase CLI
+        run: npm ci
+
+      - name: Start disposable local Supabase stack
+        run: npx supabase start --exclude studio,imgproxy,edge-runtime,logflare,vector,supavisor,realtime,mailpit,postgres-meta
+
+      - name: Run database lint
+        run: npx supabase db lint --local
+
+      - name: Run pgTAP security and scale tests
+        run: npx supabase test db --local
+
+      - name: Run live HTTP Auth, RLS, RPC and Storage integration tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $envLines = npx supabase status --output env
+          $vars = @{}
+          foreach ($line in $envLines) {
+            if ($line -match '^([A-Z0-9_]+)=(.+)$') {
+              $key = $Matches[1]
+              $val = $Matches[2].Trim('"')
+              $vars[$key] = $val
+            }
+          }
+          $apiUrl = $vars['API_URL']
+          $publishableKey = if ($vars.ContainsKey('PUBLISHABLE_KEY') -and $vars['PUBLISHABLE_KEY']) { $vars['PUBLISHABLE_KEY'] } else { $vars['ANON_KEY'] }
+          $dbUrl = $vars['DB_URL']
+          if (-not $apiUrl -or -not $publishableKey -or -not $dbUrl) {
+            throw 'Missing local Supabase status values for CI integration test.'
+          }
+
+          # Create a synthetic owner solely in this disposable local CI stack and bind via private.app_owner.
+          $rand = [guid]::NewGuid().ToString('N').Substring(0, 8)
+          $ownerEmail = "ci-owner-$rand@example.invalid"
+          $ownerPassword = "CiOwner!$rand#A1"
+          Write-Host "::add-mask::$ownerPassword"
+
+          $signupBody = @{ email = $ownerEmail; password = $ownerPassword } | ConvertTo-Json
+          $ownerResp = Invoke-RestMethod -Uri "$apiUrl/auth/v1/signup" -Method Post -Headers @{ apikey = $publishableKey } -ContentType 'application/json' -Body $signupBody
+          $ownerId = $ownerResp.user.id
+          if (-not $ownerId) {
+            throw 'Failed to create synthetic CI owner user.'
+          }
+          if ($ownerId -notmatch '^[0-9a-fA-F-]{36}$') {
+            throw 'Unexpected synthetic CI owner UUID format.'
+          }
+
+          docker exec -i supabase_db_voltdex-supabase psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "INSERT INTO private.app_owner (singleton, user_id) VALUES (TRUE, '$ownerId'::uuid);"
+
+          if ($LASTEXITCODE -ne 0) { throw "Unable to bind the synthetic owner." }
+          ./scripts/test-supabase-integration.ps1 `
+            -SupabaseUrl $apiUrl `
+            -PublishableKey $publishableKey `
+            -OwnerEmail $ownerEmail `
+            -OwnerPassword $ownerPassword
+
+      - name: Re-run pgTAP suite to verify repeatability on populated DB
+        run: npx supabase test db --local
+
+      - name: Stop disposable local Supabase stack
+        if: always()
+        run: npx supabase stop --no-backup
