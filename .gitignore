@@ -1,0 +1,70 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+local.properties
+keystore.properties
+*.pfx
+*.apk
+*.aab
+*.jwk
+*.p8
+**/credentials.json
+**/service_account*.json
+*.env.local
+secrets/
+backups/
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+.DS_Store
+Thumbs.db
+
+# Logs & local databases
+*.log
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.hprof
+
+# Private catalogues (never store real price lists in this repository)
+*.xlsx
+*.xls
+*.csv
+*.pdf
+
+# Temporary scratch files
+*.tmp
+*.bak
+.gemini/
+scratch/
+
+# Local product image storage (never store binary images in this repository)
+local-images/
+voltdex-images/
+.voltdex/
+
+# Supabase local temp files & migration exports
+node_modules/
+supabase/.temp/
+supabase/.branches/
+supabase/.env
+supabase/.env.*
+!supabase/.env.example
+migration-exports/
+*.dump
+*.backup
+*service-account*.json
+google-services.json
